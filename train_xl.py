@@ -488,8 +488,8 @@ def main():
     train_loss=0.0
     for epoch in range(first_epoch, args.num_train_epochs):
         for step, batch in enumerate(train_dataloader):
-            with accelerator.accumulate(unet), accelerator.accumulate(image_proj_model):
-                if global_step % args.logging_steps == 0:
+            with accelerator.accumulate(unet, image_proj_model):
+                if step % args.gradient_accumulation_steps == 0 and global_step % args.logging_steps == 0:
                     if accelerator.is_main_process:
                         with torch.no_grad():
                             with torch.cuda.amp.autocast():
@@ -753,9 +753,7 @@ def main():
 
                 optimizer.step()
                 optimizer.zero_grad()
-                # Load scheduler, tokenizer and models.
-                progress_bar.update(1)
-                global_step += 1
+            # Count one update after the accumulated gradients are synchronized.
             if accelerator.sync_gradients:
                 progress_bar.update(1)
                 global_step += 1
@@ -792,6 +790,8 @@ def main():
                 pipeline.save_pretrained(save_path)
                 del pipeline
 
-                
+        if global_step >= args.max_train_steps:
+            break
+
 if __name__ == "__main__":
     main()    
